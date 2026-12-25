@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - main
+      - principal
 
 permissions:
   contents: read
@@ -18,58 +18,52 @@ jobs:
       - name: Descargar repositorio
         uses: actions/checkout@v4
 
-      - name: Instalar Python
+      - name: Instalar Python 3.12
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.12'
           architecture: 'x64'
-          cache: 'pip'
 
-      - name: Actualizar herramientas
-        run: |
-          python -m pip install --upgrade pip setuptools wheel
-          
-      - name: Instalar dependencias
-        run: |
-          pip install -r requirements.txt
-          pip install pyinstaller
-
-      - name: Comprobar estructura
+      - name: Descomprimir proyecto
         shell: pwsh
         run: |
-          Write-Host "Comprobando proyecto..."
-          Get-ChildItem
-          if (!(Test-Path "main.py")) {
-            throw "No se encuentra main.py en la raíz del proyecto."
+          if (!(Test-Path "BiometricIntelligence.zip")) {
+            throw "No se encuentra BiometricIntelligence.zip en la raíz."
           }
+          Expand-Archive -Path "BiometricIntelligence.zip" -DestinationPath "source" -Force
+          if (!(Test-Path "source/BiometricIntelligence/main.py")) {
+            throw "No se encuentra main.py dentro del proyecto."
+          }
+
+      - name: Instalar dependencias
+        working-directory: source/BiometricIntelligence
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller pytest
 
       - name: Ejecutar pruebas
+        working-directory: source/BiometricIntelligence
         run: |
           python -m pytest -q
-        continue-on-error: true
 
       - name: Compilar ejecutable
+        working-directory: source/BiometricIntelligence
         run: |
-          pyinstaller --noconfirm --clean --onedir --windowed --name BiometricIntelligence main.py
+          pyinstaller --noconfirm --clean --workpath .pyi-work --distpath dist build/BiometricIntelligence.spec
 
-      - name: Copiar archivos adicionales
+      - name: Comprobar ejecutable
         shell: pwsh
         run: |
-          if (Test-Path "models") {
-            Copy-Item "models" "dist/BiometricIntelligence/models" -Recurse -Force
+          if (!(Test-Path "source/BiometricIntelligence/dist/BiometricIntelligence.exe")) {
+            throw "No se ha generado el ejecutable."
           }
-          if (Test-Path "config") {
-            Copy-Item "config" "dist/BiometricIntelligence/config" -Recurse -Force
-          }
-
-      - name: Preparar distribución
-        shell: pwsh
-        run: |
-          Compress-Archive -Path "dist/BiometricIntelligence/*" -DestinationPath "BiometricIntelligence-Windows.zip" -Force
+          Get-Item "source/BiometricIntelligence/dist/BiometricIntelligence.exe" | Format-List
 
       - name: Subir ejecutable
         uses: actions/upload-artifact@v4
         with:
           name: BiometricIntelligence-Windows-x64
-          path: BiometricIntelligence-Windows.zip
+          path: source/BiometricIntelligence/dist/BiometricIntelligence.exe
+          if-no-files-found: error
           retention-days: 30
